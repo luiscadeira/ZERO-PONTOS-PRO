@@ -1,17 +1,21 @@
+export type ConcursoStatus = 'oficial' | 'importado_pendente' | 'manual' | 'invalido';
+
 export interface Concurso {
   numero: number;
   data: string;
-  dezenas: number[]; // 20 dezenas sorteadas (00 a 99)
+  dezenas: number[]; // Exatamente 20 dezenas (00 a 99, únicas e ordenadas)
   arrecadacao?: number;
   ganhadores20?: number;
-  ganhadores0?: number; // Ganhadores de 0 acertos
+  ganhadores0?: number;
   premio20?: number;
+  status: ConcursoStatus;
 }
 
 export interface JogoLotomania {
   id: string;
   nome: string;
   dezenas: number[]; // 50 dezenas
+  complementares: number[]; // 50 dezenas restantes
   dataCriacao: string;
   estrategiaOrigem?: string;
   concursoSimulado?: number;
@@ -31,11 +35,16 @@ export interface EstrategiaInfo {
   id: ZeroPontosStrategyId;
   nome: string;
   descricao: string;
-  taxaZeroAcertos: number; // Ex: 78.2%
-  mediaAcertos: number; // Ex: 0.47
+  taxaZeroAcertos: number; // Calculada em simulação real ou "Aguardando Dados"
+  mediaAcertos: number;
   melhorResultado: number;
-  estabilidade: number; // 0 a 100%
+  estabilidade: number;
   concursosTestados: number;
+  acertos0Count: number;
+  acertos1Count: number;
+  acertos2Count: number;
+  acertos3Count: number;
+  acertos4MaisCount: number;
 }
 
 export interface SimulacaoResultado {
@@ -58,8 +67,24 @@ export interface EstatisticasDezena {
   frequencia20: number;
   frequencia50: number;
   frequencia100: number;
+  frequenciaPercentual: number;
   atrasoAtual: number;
   maiorAtraso: number;
+  menorAtraso: number;
   intervaloMedio: number;
-  repeticoesRecentes: number;
+  repeticoesUltimo: boolean;
+  repeticoes10: number;
+  par: boolean;
+  quadrante: number;
+  moldura: boolean;
+}
+
+export interface ExecucaoLog {
+  id: string;
+  dataHora: string;
+  estrategia: string;
+  concursosUtilizados: number;
+  janelaEstatistica: number;
+  dezenasGeradas: number[];
+  resultadoSimulacao?: string;
 }

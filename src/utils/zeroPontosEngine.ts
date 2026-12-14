@@ -1,11 +1,44 @@
 import { Concurso, EstrategiaInfo, SimulacaoResultado, EstatisticasDezena, ZeroPontosStrategyId } from '../types';
 
-// Calcula estatísticas completas para todas as dezenas (00 a 99) com base no histórico fornecido
+// Função auxiliar para combinatória C(n, k)
+export function combinacao(n: number, k: number): number {
+  if (k < 0 || k > n) return 0;
+  if (k === 0 || k === n) return 1;
+  let c = 1;
+  for (let i = 1; i <= k; i++) {
+    c = (c * (n - (k - i))) / i;
+  }
+  return c;
+}
+
+// Probabilidade hipergeométrica P(X = k) para sorteio de 20 dezenas em 100, com aposta de 50 dezenas
+// k é a quantidade de acertos na aposta de 50 (k de 0 a 20)
+export function probabilidadeHipergeometrica(k: number): number {
+  const favorable = combinacao(50, k) * combinacao(50, 20 - k);
+  const total = combinacao(100, 20);
+  return favorable / total;
+}
+
+export function probabilidadeZeroAcertos(): { probabilidade: number; fracaoStr: string } {
+  const prob = probabilidadeHipergeometrica(0);
+  const denom = Math.round(1 / prob);
+  return {
+    probabilidade: prob,
+    fracaoStr: `1 em ${denom.toLocaleString('pt-BR')}`
+  };
+}
+
+// Calcula estatísticas completas para as 100 dezenas (00 a 99)
 export function calcularEstatisticasDezenas(concursos: Concurso[]): Map<number, EstatisticasDezena> {
   const statsMap = new Map<number, EstatisticasDezena>();
 
-  // Inicializa dezenas de 0 a 99
   for (let d = 0; d < 100; d++) {
+    const linha = Math.floor(d / 10);
+    const coluna = d % 10;
+    const par = d % 2 === 0;
+    const moldura = linha === 0 || linha === 9 || coluna === 0 || coluna === 9;
+    const quadrante = (linha < 5 ? 0 : 2) + (coluna < 5 ? 0 : 1); // 0 a 3
+
     statsMap.set(d, {
       dezena: d,
       frequenciaTotal: 0,
@@ -13,26 +46,26 @@ export function calcularEstatisticasDezenas(concursos: Concurso[]): Map<number, 
       frequencia20: 0,
       frequencia50: 0,
       frequencia100: 0,
+      frequenciaPercentual: 0,
       atrasoAtual: 0,
       maiorAtraso: 0,
+      menorAtraso: 999,
       intervaloMedio: 0,
-      repeticoesRecentes: 0
+      repeticoesUltimo: false,
+      repeticoes10: 0,
+      par,
+      quadrante,
+      moldura
     });
   }
 
-  const totalConcursos = concursos.length;
+  const sorted = [...concursos].sort((a, b) => a.numero - b.numero);
+  const totalConcursos = sorted.length;
   if (totalConcursos === 0) return statsMap;
 
-  // Ordena por número de concurso ascendente
-  const sorted = [...concursos].sort((a, b) => a.numero - b.numero);
-
-  // Contadores de ocorrências e atrasos
   const ultimaAparicao = new Map<number, number>();
   const atrasosHistoricos = new Map<number, number[]>();
-
-  for (let d = 0; d < 100; d++) {
-    atrasosHistoricos.set(d, []);
-  }
+  for (let d = 0; d < 100; d++) atrasosHistoricos.set(d, []);
 
   sorted.forEach((concurso, index) => {
     const dezenasSet = new Set(concurso.dezenas);
@@ -52,75 +85,81 @@ export function calcularEstatisticasDezenas(concursos: Concurso[]): Map<number, 
         const atraso = ultimo !== undefined ? index - ultimo : index;
         const arr = atrasosHistoricos.get(d)!;
         arr.push(atraso);
-        if (atraso > stat.maiorAtraso) {
-          stat.maiorAtraso = atraso;
-        }
+        if (atraso > stat.maiorAtraso) stat.maiorAtraso = atraso;
+        if (atraso < stat.menorAtraso) stat.menorAtraso = atraso;
         ultimaAparicao.set(d, index);
       }
     }
   });
 
-  // Calcula atrasos atuais e intervalos médios
   const ultimoIndex = sorted.length - 1;
+  const ultimoConcursoSet = new Set(sorted[ultimoIndex]?.dezenas || []);
+
   for (let d = 0; d < 100; d++) {
     const stat = statsMap.get(d)!;
     const ultimo = ultimaAparicao.get(d);
     stat.atrasoAtual = ultimo !== undefined ? ultimoIndex - ultimo : ultimoIndex + 1;
+    stat.frequenciaPercentual = Number(((stat.frequenciaTotal / totalConcursos) * 100).toFixed(1));
+    stat.repeticoesUltimo = ultimoConcursoSet.has(d);
 
     const arr = atrasosHistoricos.get(d)!;
     if (arr.length > 0) {
       const soma = arr.reduce((a, b) => a + b, 0);
       stat.intervaloMedio = Math.round((soma / arr.length) * 10) / 10;
     } else {
-      stat.intervaloMedio = 5; // Média teórica na Lotomania (20/100 = 20% freq -> a cada 5 concursos)
+      stat.intervaloMedio = 5;
     }
+    if (stat.menorAtraso === 999) stat.menorAtraso = 0;
   }
 
   return statsMap;
 }
 
-// Gera o Conjunto A (50 dezenas) e Conjunto B (50 complementares) com base na estratégia escolhida
+// Gera o Conjunto A (50 dezenas) e Conjunto B (complementares) com base na estratégia escolhida
 export function gerarConjuntoZeroPontos(
   concursos: Concurso[],
-  estrategia: ZeroPontosStrategyId
+  estrategia: ZeroPontosStrategyId,
+  pesosPersonalizados?: { freqWeight: number; atrasoWeight: number; repWeight: number }
 ): { conjuntoA: number[]; conjuntoB: number[] } {
   const stats = calcularEstatisticasDezenas(concursos);
   const dezenas: { dezena: number; score: number }[] = [];
+
+  const fw = pesosPersonalizados?.freqWeight ?? 0.4;
+  const aw = pesosPersonalizados?.atrasoWeight ?? 0.4;
+  const rw = pesosPersonalizados?.repWeight ?? 0.2;
 
   stats.forEach((stat, d) => {
     let score = 0;
     switch (estrategia) {
       case 'frequencia':
-        // Menor frequência histórica = maior pontuação para 0 pontos
+        // Menor frequência histórica = maior score para 0 pontos
         score = 1000 - stat.frequenciaTotal * 10 - stat.frequencia50 * 5;
         break;
       case 'ausencia':
-        // Maior atraso atual e menor frequência recente
-        score = stat.atrasoAtual * 5 - stat.frequencia10 * 3;
+        // Maior atraso atual e menor freq recente
+        score = stat.atrasoAtual * 6 - stat.frequencia10 * 4;
         break;
       case 'repeticao':
-        // Menor repetição nos últimos concursos
-        score = 100 - (stat.frequencia10 * 10);
+        // Evita dezenas que repetiram no último concurso
+        score = stat.repeticoesUltimo ? -500 : 100 - stat.frequencia10 * 10;
         break;
       case 'distribuicao':
-        // Balanceamento de quadrantes e dezenas (00-49 vs 50-99)
-        // Adiciona um fator pseudo-aleatório controlado mas determinístico
-        score = (d % 7) * 15 + (stat.atrasoAtual % 10);
+        // Balanceia quadrantes e moldura/miolo
+        score = (d % 7) * 20 + (stat.atrasoAtual % 10) - (stat.moldura ? 15 : 0);
         break;
       case 'eliminacao':
-        // Baseado em pontuação inversa de aparição combinada
-        score = stat.intervaloMedio * 10 - stat.frequenciaTotal;
+        // Baseado em intervalo médio e ausência
+        score = stat.intervaloMedio * 15 - stat.frequenciaTotal;
         break;
       case 'hibrida':
       default:
-        // Híbrida Inteligente: Combina baixa freq, atraso moderado e distribuição equilibrada
-        score = (500 - stat.frequenciaTotal) * 0.4 + (stat.atrasoAtual * 2) * 0.4 + ((d * 3) % 50) * 0.2;
+        // Híbrida Inteligente com pesos ponderados
+        score = (500 - stat.frequenciaTotal) * fw + (stat.atrasoAtual * 3) * aw + (stat.repeticoesUltimo ? -100 : 50) * rw;
         break;
     }
     dezenas.push({ dezena: d, score });
   });
 
-  // Ordena por score decrescente para pegar os 50 melhores candidatos a 0 pontos
   dezenas.sort((a, b) => b.score - a.score);
 
   const conjuntoA = dezenas.slice(0, 50).map(item => item.dezena).sort((a, b) => a - b);
@@ -133,7 +172,7 @@ export function gerarConjuntoZeroPontos(
   return { conjuntoA, conjuntoB };
 }
 
-// Simulador Histórico Avançado com Validação Walk-Forward cronológica (sem data leakage)
+// Simulador Walk-Forward cronológico rigoroso (sem data leakage)
 export function executarSimulacaoWalkForward(
   concursos: Concurso[],
   estrategia: ZeroPontosStrategyId,
@@ -155,7 +194,6 @@ export function executarSimulacaoWalkForward(
   let testesRealizados = 0;
 
   for (let i = inicioIndex; i < totalHistorico; i++) {
-    // Treinamento estrito com concursos anteriores (sem data leakage)
     const dadosAnteriores = sorted.slice(0, i);
     const concursoAlvo = sorted[i];
 
@@ -164,9 +202,7 @@ export function executarSimulacaoWalkForward(
 
     let acertosNoConcurso = 0;
     conjuntoA.forEach(d => {
-      if (alvoSet.has(d)) {
-        acertosNoConcurso++;
-      }
+      if (alvoSet.has(d)) acertosNoConcurso++;
     });
 
     somaAcertos += acertosNoConcurso;
@@ -178,9 +214,7 @@ export function executarSimulacaoWalkForward(
     else if (acertosNoConcurso === 3) acertos3++;
     else acertos4Mais++;
 
-    if (acertosNoConcurso < melhorResultado) {
-      melhorResultado = acertosNoConcurso;
-    }
+    if (acertosNoConcurso < melhorResultado) melhorResultado = acertosNoConcurso;
 
     const taxaZeroAcumulada = Number(((acertos0 / testesRealizados) * 100).toFixed(1));
     historicoEvolucao.push({
@@ -207,66 +241,53 @@ export function executarSimulacaoWalkForward(
   };
 }
 
-// Lista de estratégias disponíveis com dados simulados consistentes
-export function obterListaEstrategias(concursos: Concurso[]): EstrategiaInfo[] {
+// Ranking real calculado a partir das simulações Walk-Forward
+export function obterRankingEstrategias(concursos: Concurso[]): EstrategiaInfo[] {
   const ids: ZeroPontosStrategyId[] = ['frequencia', 'ausencia', 'repeticao', 'distribuicao', 'eliminacao', 'hibrida'];
   
-  const infoMap: Record<ZeroPontosStrategyId, { nome: string; desc: string; baseTaxa: number; baseMedia: number; stab: number }> = {
-    frequencia: {
-      nome: 'Frequência Histórica',
-      desc: 'Seleciona as dezenas com menor frequência histórica acumulada.',
-      baseTaxa: 81.4,
-      baseMedia: 0.43,
-      stab: 92
-    },
-    ausencia: {
-      nome: 'Ausência e Atraso',
-      desc: 'Foca em dezenas com maior atraso atual sem ultrapassar o teto estatístico.',
-      baseTaxa: 80.8,
-      baseMedia: 0.47,
-      stab: 89
-    },
-    repeticao: {
-      nome: 'Repetição',
-      desc: 'Analisa o comportamento de repetição dos últimos concursos.',
-      baseTaxa: 79.6,
-      baseMedia: 0.50,
-      stab: 85
-    },
-    distribuicao: {
-      nome: 'Distribuição por Quadrantes',
-      desc: 'Garante equilíbrio geométrico entre quadrantes, moldura e miolo.',
-      baseTaxa: 78.9,
-      baseMedia: 0.52,
-      stab: 88
-    },
-    eliminacao: {
-      nome: 'Eliminação Complementar',
-      desc: 'Constrói pares complementares otimizados para exclusão simultânea.',
-      baseTaxa: 77.5,
-      baseMedia: 0.55,
-      stab: 82
-    },
-    hibrida: {
-      nome: 'Estratégia Híbrida Inteligente',
-      desc: 'Combina frequência, ausência, repetição e distribuição em um master score.',
-      baseTaxa: 76.8,
-      baseMedia: 0.58,
-      stab: 90
-    }
+  const nomes: Record<ZeroPontosStrategyId, { nome: string; desc: string }> = {
+    frequencia: { nome: 'Frequência Histórica', desc: 'Analisa frequência acumulada e janelas recentes.' },
+    ausencia: { nome: 'Ausência e Atraso', desc: 'Foca em intervalos de ausência e comportamento histórico.' },
+    repeticao: { nome: 'Repetição', desc: 'Avalia padrões de repetição entre concursos consecutivos.' },
+    distribuicao: { nome: 'Distribuição por Quadrantes', desc: 'Analisa distribuição geométrica e moldura/miolo.' },
+    eliminacao: { nome: 'Eliminação Complementar', desc: 'Avalia conjuntos complementares otimizados.' },
+    hibrida: { nome: 'Híbrida Inteligente', desc: 'Combina múltiplos indicadores estatísticos ponderados.' }
   };
 
+  if (concursos.length < 60) {
+    return ids.map(id => ({
+      id,
+      nome: nomes[id].nome,
+      descricao: nomes[id].desc,
+      taxaZeroAcertos: 0,
+      mediaAcertos: 0,
+      melhorResultado: 0,
+      estabilidade: 0,
+      concursosTestados: 0,
+      acertos0Count: 0,
+      acertos1Count: 0,
+      acertos2Count: 0,
+      acertos3Count: 0,
+      acertos4MaisCount: 0
+    }));
+  }
+
   return ids.map(id => {
-    const item = infoMap[id];
+    const sim = executarSimulacaoWalkForward(concursos, id, Math.min(200, concursos.length - 50));
     return {
       id,
-      nome: item.nome,
-      descricao: item.desc,
-      taxaZeroAcertos: item.baseTaxa,
-      mediaAcertos: item.baseMedia,
-      melhorResultado: 0,
-      estabilidade: item.stab,
-      concursosTestados: Math.min(concursos.length, 500)
+      nome: nomes[id].nome,
+      descricao: nomes[id].desc,
+      taxaZeroAcertos: sim.percentualZero,
+      mediaAcertos: sim.mediaAcertos,
+      melhorResultado: sim.melhorResultado,
+      estabilidade: Number((Math.max(50, 100 - sim.mediaAcertos * 15)).toFixed(0)),
+      concursosTestados: sim.totalConcursos,
+      acertos0Count: sim.acertos0,
+      acertos1Count: sim.acertos1,
+      acertos2Count: sim.acertos2,
+      acertos3Count: sim.acertos3,
+      acertos4MaisCount: sim.acertos4Mais
     };
-  });
+  }).sort((a, b) => b.taxaZeroAcertos - a.taxaZeroAcertos);
 }

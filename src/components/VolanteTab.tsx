@@ -46,10 +46,14 @@ export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setA
       return;
     }
 
+    const volanteSet = new Set(volanteAtual);
+    const complementares = Array.from({ length: 100 }, (_, i) => i).filter(d => !volanteSet.has(d));
+
     const novoJogo: JogoLotomania = {
       id: Date.now().toString(),
       nome: nomeJogo || 'Volante Personalizado',
       dezenas: [...volanteAtual],
+      complementares,
       dataCriacao: new Date().toISOString().split('T')[0],
       estrategiaOrigem: 'Volante Manual / Automático'
     };
@@ -129,24 +133,26 @@ export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setA
           </div>
         </div>
 
-        {/* Grade de 100 dezenas (00 a 99) */}
-        <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 sm:gap-3">
-          {Array.from({ length: 100 }, (_, i) => i).map((dez) => {
-            const selecionada = volanteAtual.includes(dez);
-            return (
-              <button
-                key={dez}
-                onClick={() => toggleDezena(dez)}
-                className={`aspect-square rounded-xl border flex flex-col items-center justify-center font-bold text-sm sm:text-base transition-all transform active:scale-95 ${
-                  selecionada
-                    ? 'bg-gradient-to-tr from-purple-600 to-pink-600 border-pink-400 text-white shadow-lg shadow-purple-600/30 scale-105'
-                    : 'bg-slate-950/60 border-purple-900/40 text-slate-300 hover:border-purple-500/50 hover:bg-slate-800'
-                }`}
-              >
-                <span className="tabular-nums">{String(dez).padStart(2, '0')}</span>
-              </button>
-            );
-          })}
+        {/* Grade de 100 dezenas (00 a 99) - Compacta */}
+        <div className="max-w-2xl mx-auto">
+          <div className="grid grid-cols-10 gap-1 sm:gap-1.5">
+            {Array.from({ length: 100 }, (_, i) => i).map((dez) => {
+              const selecionada = volanteAtual.includes(dez);
+              return (
+                <button
+                  key={dez}
+                  onClick={() => toggleDezena(dez)}
+                  className={`h-9 sm:h-12 rounded-md sm:rounded-lg border flex items-center justify-center font-bold text-xs sm:text-sm transition-all transform active:scale-95 ${
+                    selecionada
+                      ? 'bg-gradient-to-tr from-purple-600 to-pink-600 border-pink-400 text-white shadow-md shadow-purple-600/30 scale-105'
+                      : 'bg-slate-950/60 border-purple-900/40 text-slate-300 hover:border-purple-500/50 hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="tabular-nums">{String(dez).padStart(2, '0')}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
