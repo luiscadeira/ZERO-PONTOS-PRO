@@ -1,0 +1,6 @@
+{
+  "name": "Lotomania - Zero Pontos Pro",
+  "description": "Ferramenta avançada de análise estatística, seleção de dezenas e simulação histórica para buscar exatamente 0 acertos na Lotomania.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
