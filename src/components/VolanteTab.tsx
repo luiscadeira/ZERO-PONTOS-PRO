@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { JogoLotomania } from '../types';
-import { Target, RotateCcw, Sparkles, Bookmark, Check } from 'lucide-react';
+import { Target, RotateCcw, Sparkles, Bookmark, Check, AlertTriangle } from 'lucide-react';
 
 interface VolanteTabProps {
   volanteAtual: number[];
@@ -10,15 +10,16 @@ interface VolanteTabProps {
 }
 
 export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setActiveTab }: VolanteTabProps) {
-  const [nomeJogo, setNomeJogo] = useState<string>('Meu Jogo Volante 1');
-  const [mensagemSucesso, setMensagemSucesso] = useState<string>('');
+  const [nomeJogo, setNomeJogo] = useState<string>('Meu Jogo Volante');
+  const [mensagem, setMensagem] = useState<{ texto: string; tipo: 'sucesso' | 'aviso' } | null>(null);
 
   const toggleDezena = (dez: number) => {
     if (volanteAtual.includes(dez)) {
       setVolanteAtual(prev => prev.filter(d => d !== dez));
     } else {
       if (volanteAtual.length >= 50) {
-        alert('A Lotomania exige exatamente 50 dezenas por aposta.');
+        setMensagem({ texto: 'A Lotomania exige exatamente 50 dezenas por aposta.', tipo: 'aviso' });
+        setTimeout(() => setMensagem(null), 3000);
         return;
       }
       setVolanteAtual(prev => [...prev, dez].sort((a, b) => a - b));
@@ -31,7 +32,6 @@ export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setA
 
   const selecionarAutomatico = () => {
     const todos: number[] = Array.from({ length: 100 }, (_, i) => i);
-    // Embaralha
     for (let i = todos.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [todos[i], todos[j]] = [todos[j], todos[i]];
@@ -42,7 +42,8 @@ export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setA
 
   const salvarJogo = () => {
     if (volanteAtual.length !== 50) {
-      alert('Para salvar na Lotomania, o volante precisa ter exatamente 50 dezenas.');
+      setMensagem({ texto: 'Para salvar na Lotomania, o volante precisa ter exatamente 50 dezenas.', tipo: 'aviso' });
+      setTimeout(() => setMensagem(null), 3000);
       return;
     }
 
@@ -51,80 +52,96 @@ export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setA
 
     const novoJogo: JogoLotomania = {
       id: Date.now().toString(),
-      nome: nomeJogo || 'Volante Personalizado',
+      nome: nomeJogo.trim() || 'Volante Personalizado',
       dezenas: [...volanteAtual],
       complementares,
       dataCriacao: new Date().toISOString().split('T')[0],
-      estrategiaOrigem: 'Volante Manual / Automático'
+      estrategiaOrigem: 'Volante Manual'
     };
 
     setJogosSalvos(prev => [novoJogo, ...prev]);
-    setMensagemSucesso('Jogo salvo com sucesso! Você pode conferi-lo na aba Meus Jogos.');
-    setTimeout(() => setMensagemSucesso(''), 4000);
+    setMensagem({ texto: 'Jogo salvo com sucesso no IndexedDB! Confira na aba Meus Jogos.', tipo: 'sucesso' });
+    setTimeout(() => setMensagem(null), 4000);
   };
 
   return (
-    <div className="space-y-8 pb-12">
+    <div className="space-y-6 pb-12">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-            <Target className="w-7 h-7 text-purple-400" />
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Target className="w-7 h-7 text-purple-500" />
             <span>Volante Lotomania</span>
           </h2>
-          <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            Selecione exatamente 50 dezenas no volante de 00 a 99 ou utilize a seleção automática.
+          <p className="text-slate-600 dark:text-slate-400 text-xs sm:text-sm mt-1">
+            Selecione exatamente 50 dezenas na matriz 00 a 99 ou utilize a marcação aleatória.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <button
+            type="button"
             onClick={limparVolante}
-            className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl border border-purple-500/30 text-xs font-semibold transition-all"
+            className="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl border border-slate-300 dark:border-purple-500/30 text-xs font-semibold"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Limpar</span>
           </button>
           <button
+            type="button"
             onClick={selecionarAutomatico}
-            className="flex items-center gap-2 px-4 py-2.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 rounded-xl border border-purple-500/30 text-xs font-semibold transition-all"
+            className="flex items-center gap-2 px-4 py-2 bg-purple-600/15 hover:bg-purple-600/25 text-purple-700 dark:text-purple-300 rounded-xl border border-purple-500/30 text-xs font-semibold"
           >
-            <Sparkles className="w-4 h-4 text-pink-400" />
-            <span>Surpresinha (50 Dezenas)</span>
+            <Sparkles className="w-4 h-4" />
+            <span>Surpresinha (50)</span>
           </button>
         </div>
       </div>
 
-      {mensagemSucesso && (
-        <div className="p-4 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 text-xs font-semibold flex items-center gap-2 animate-fadeIn">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{mensagemSucesso}</span>
+      {mensagem && (
+        <div
+          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 ${
+            mensagem.tipo === 'sucesso'
+              ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+              : 'bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {mensagem.tipo === 'sucesso' ? <Check className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+            {mensagem.texto}
+          </span>
+          {mensagem.tipo === 'sucesso' && (
+            <button type="button" onClick={() => setActiveTab('meus-jogos')} className="underline font-bold">
+              Ir para Meus Jogos
+            </button>
+          )}
         </div>
       )}
 
-      <div className="bg-slate-900/90 rounded-3xl p-6 sm:p-8 border border-purple-900/40 shadow-xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-purple-900/30">
+      <div className="bg-white dark:bg-slate-900/90 rounded-2xl p-6 border border-slate-200 dark:border-purple-900/40 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-purple-900/30">
           <div>
-            <span className="text-xs font-semibold text-purple-400 uppercase tracking-wider">Contador de Dezenas</span>
-            <div className="text-3xl font-extrabold text-white mt-1 tabular-nums">
-              {volanteAtual.length} <span className="text-sm font-normal text-slate-400">/ 50 Dezenas</span>
+            <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">Dezenas Selecionadas</span>
+            <div className="text-3xl font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+              {volanteAtual.length} <span className="text-sm font-normal text-slate-500 dark:text-slate-400">/ 50</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <input
               type="text"
               value={nomeJogo}
               onChange={(e) => setNomeJogo(e.target.value)}
               placeholder="Nome do Jogo..."
-              className="bg-slate-800 border border-purple-500/30 rounded-xl px-4 py-2.5 text-white text-xs focus:outline-none focus:border-purple-500"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-slate-900 dark:text-white text-xs"
             />
             <button
+              type="button"
               onClick={salvarJogo}
               disabled={volanteAtual.length !== 50}
-              className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-lg ${
+              className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all ${
                 volanteAtual.length === 50
-                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:scale-105'
-                  : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                  ? 'bg-purple-600 hover:bg-purple-500 text-white shadow'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
               }`}
             >
               <Bookmark className="w-4 h-4" />
@@ -133,7 +150,6 @@ export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setA
           </div>
         </div>
 
-        {/* Grade de 100 dezenas (00 a 99) - Compacta */}
         <div className="max-w-2xl mx-auto">
           <div className="grid grid-cols-10 gap-1 sm:gap-1.5">
             {Array.from({ length: 100 }, (_, i) => i).map((dez) => {
@@ -141,14 +157,15 @@ export function VolanteTab({ volanteAtual, setVolanteAtual, setJogosSalvos, setA
               return (
                 <button
                   key={dez}
+                  type="button"
                   onClick={() => toggleDezena(dez)}
-                  className={`h-9 sm:h-12 rounded-md sm:rounded-lg border flex items-center justify-center font-bold text-xs sm:text-sm transition-all transform active:scale-95 ${
+                  className={`h-9 sm:h-11 rounded-lg border flex items-center justify-center font-bold text-xs sm:text-sm transition-all tabular-nums ${
                     selecionada
-                      ? 'bg-gradient-to-tr from-purple-600 to-pink-600 border-pink-400 text-white shadow-md shadow-purple-600/30 scale-105'
-                      : 'bg-slate-950/60 border-purple-900/40 text-slate-300 hover:border-purple-500/50 hover:bg-slate-800'
+                      ? 'bg-purple-600 border-purple-400 text-white shadow-sm'
+                      : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-purple-900/40 text-slate-700 dark:text-slate-300 hover:border-purple-500/50'
                   }`}
                 >
-                  <span className="tabular-nums">{String(dez).padStart(2, '0')}</span>
+                  {String(dez).padStart(2, '0')}
                 </button>
               );
             })}
